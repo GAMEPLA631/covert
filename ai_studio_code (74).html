@@ -1,0 +1,2316 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrismStudio AI — Pokročilý Konvertor Obrázkov | Game Plus 631 Corporation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- MQTT over WSS klient -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --bg-deep: #05060b;
+      --bg-panel: rgba(16, 19, 30, 0.72);
+      --bg-panel-solid: #10131e;
+      --bg-card: rgba(255, 255, 255, 0.035);
+      --border-subtle: rgba(255, 255, 255, 0.09);
+      --border-glow: rgba(139, 92, 246, 0.45);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --gemini-gradient: linear-gradient(135deg, #4285f4, #9b72cb, #d96570, #f4b400, #0f9d58, #00e5ff);
+      --rainbow-flow: linear-gradient(90deg, #ff3d77, #ff9a00, #ffe600, #00e676, #00e5ff, #3b82f6, #a855f7, #ff3d77);
+      --fb-blue: #1877F2;
+      --radius-xl: 24px;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-deep);
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.5;
+    }
+
+    /* Abstraktné dúhové Gemini pozadie */
+    .ambient-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(110px);
+      opacity: 0.34;
+      animation: floatOrb 20s ease-in-out infinite alternate;
+    }
+
+    .orb-1 {
+      width: 620px;
+      height: 620px;
+      background: radial-gradient(circle, #4285f4, #9b72cb);
+      top: -180px;
+      left: -140px;
+    }
+
+    .orb-2 {
+      width: 560px;
+      height: 560px;
+      background: radial-gradient(circle, #d96570, #ff9a00);
+      top: 20%;
+      right: -180px;
+      animation-delay: -6s;
+    }
+
+    .orb-3 {
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, #00e5ff, #0f9d58, #a855f7);
+      bottom: -220px;
+      left: 25%;
+      animation-delay: -12s;
+    }
+
+    .grid-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+      pointer-events: none;
+    }
+
+    @keyframes floatOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(45px, -35px) scale(1.08); }
+      100% { transform: translate(-35px, 40px) scale(0.95); }
+    }
+
+    @keyframes rainbowMove {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+
+    @keyframes spinSlow {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Navigácia v štýle populárnych AI služieb (ElevenLabs / Gemini) */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      background: rgba(5, 6, 11, 0.72);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .nav-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text-main);
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--gemini-gradient);
+      background-size: 200% 200%;
+      animation: rainbowMove 6s linear infinite;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 24px rgba(155, 114, 203, 0.45);
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 1.08rem;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .brand-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #c4b5fd;
+    }
+
+    .brand-sub {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 5px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .nav-link {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 7px 14px;
+      border-radius: 999px;
+      transition: all 0.2s ease;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+    }
+
+    .nav-link:hover, .nav-link.active {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.09);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .wss-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+
+    .wss-pill:hover {
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f59e0b;
+      box-shadow: 0 0 10px #f59e0b;
+      transition: all 0.3s;
+    }
+
+    .status-dot.online {
+      background: #10b981;
+      box-shadow: 0 0 12px #10b981;
+    }
+
+    .status-dot.offline {
+      background: #ef4444;
+      box-shadow: 0 0 12px #ef4444;
+    }
+
+    .btn-support-nav {
+      background: var(--rainbow-flow);
+      background-size: 200% auto;
+      animation: rainbowMove 4s linear infinite;
+      color: #05060b;
+      font-weight: 700;
+      font-size: 0.84rem;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 4px 20px rgba(168, 85, 247, 0.35);
+      transition: transform 0.2s;
+    }
+
+    .btn-support-nav:hover {
+      transform: translateY(-1px);
+    }
+
+    /* Hlavný obsah */
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 34px 24px 90px;
+    }
+
+    /* Hero sekcia */
+    .hero {
+      text-align: center;
+      max-width: 820px;
+      margin: 12px auto 38px;
+    }
+
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 15px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: #e2e8f0;
+      margin-bottom: 18px;
+      backdrop-filter: blur(12px);
+    }
+
+    .gemini-sparkle {
+      width: 16px;
+      height: 16px;
+      display: inline-block;
+    }
+
+    .hero h1 {
+      font-size: clamp(2.1rem, 4.5vw, 3.55rem);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.1;
+      margin-bottom: 16px;
+    }
+
+    .rainbow-text {
+      background: var(--rainbow-flow);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: rainbowMove 6s linear infinite;
+    }
+
+    .hero p {
+      font-size: 1.05rem;
+      color: var(--text-muted);
+      max-width: 650px;
+      margin: 0 auto;
+    }
+
+    /* Studio Workspace (ElevenLabs štýl) */
+    .studio-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .glass-card {
+      position: relative;
+      background: var(--bg-panel);
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .glass-card.rainbow-border::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(135deg, rgba(66, 133, 244, 0.5), rgba(217, 101, 112, 0.5), rgba(0, 229, 255, 0.5), rgba(168, 85, 247, 0.5));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+      gap: 12px;
+    }
+
+    .panel-title {
+      font-size: 1rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .panel-badge {
+      font-size: 0.72rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(66, 133, 244, 0.14);
+      border: 1px solid rgba(66, 133, 244, 0.35);
+      color: #93c5fd;
+      font-weight: 600;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      position: relative;
+      border: 2px dashed rgba(255, 255, 255, 0.16);
+      border-radius: var(--radius-lg);
+      padding: 40px 24px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.02);
+      cursor: pointer;
+      transition: all 0.3s ease;
+      overflow: hidden;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: transparent;
+      background: rgba(155, 114, 203, 0.08);
+      transform: translateY(-2px);
+    }
+
+    .dropzone.dragover::after, .dropzone:hover::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 2px;
+      background: var(--rainbow-flow);
+      background-size: 200% auto;
+      animation: rainbowMove 3s linear infinite;
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    .drop-icon {
+      width: 60px;
+      height: 60px;
+      margin: 0 auto 14px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(66,133,244,0.2), rgba(217,101,112,0.2), rgba(0,229,255,0.2));
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: grid;
+      place-items: center;
+      color: #fff;
+    }
+
+    .dropzone h3 {
+      font-size: 1.08rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .dropzone p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .format-chips-mini {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 14px;
+    }
+
+    .chip-mini {
+      font-size: 0.7rem;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1;
+    }
+
+    /* Náhľad nahratých obrázkov */
+    .preview-stage {
+      display: none;
+      margin-top: 18px;
+    }
+
+    .preview-stage.active {
+      display: block;
+    }
+
+    .file-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+    }
+
+    .file-thumb {
+      flex: 0 0 auto;
+      width: 72px;
+      height: 72px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid transparent;
+      cursor: pointer;
+      position: relative;
+      background: #0b0e17;
+      transition: all 0.2s;
+    }
+
+    .file-thumb.active {
+      border-color: #38bdf8;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.35);
+    }
+
+    .file-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .canvas-preview-box {
+      position: relative;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      background-color: #0b0d14;
+      background-image:
+        linear-gradient(45deg, #151926 25%, transparent 25%),
+        linear-gradient(-45deg, #151926 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #151926 75%),
+        linear-gradient(-45deg, transparent 75%, #151926 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      min-height: 250px;
+      max-height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .canvas-preview-box img {
+      max-width: 100%;
+      max-height: 320px;
+      border-radius: 8px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      object-fit: contain;
+    }
+
+    .image-meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .meta-strong {
+      color: #fff;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+    }
+
+    /* DEEP THINKING REAL-TIME PANEL (Gemini štýl) */
+    .thinking-box {
+      margin-top: 20px;
+      border-radius: var(--radius-lg);
+      background: rgba(8, 10, 18, 0.85);
+      border: 1px solid rgba(155, 114, 203, 0.35);
+      overflow: hidden;
+      transition: all 0.3s ease;
+    }
+
+    .thinking-box.is-thinking {
+      box-shadow: 0 0 30px rgba(155, 114, 203, 0.22), 0 0 60px rgba(66, 133, 244, 0.12);
+      border-color: rgba(56, 189, 248, 0.6);
+    }
+
+    .thinking-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      background: linear-gradient(90deg, rgba(66, 133, 244, 0.12), rgba(155, 114, 203, 0.12), rgba(217, 101, 112, 0.12));
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      cursor: pointer;
+    }
+
+    .thinking-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .sparkle-spinner {
+      width: 20px;
+      height: 20px;
+      display: grid;
+      place-items: center;
+    }
+
+    .thinking-box.is-thinking .sparkle-spinner svg {
+      animation: spinSlow 2.2s linear infinite;
+    }
+
+    .thinking-timer {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.15);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .thinking-body {
+      padding: 14px 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      max-height: 230px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .think-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      opacity: 0;
+      transform: translateY(4px);
+      animation: fadeStep 0.28s forwards;
+      line-height: 1.45;
+    }
+
+    @keyframes fadeStep {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .think-bullet {
+      color: #38bdf8;
+      flex-shrink: 0;
+    }
+
+    .think-step.done .think-bullet {
+      color: #10b981;
+    }
+
+    /* Pravý panel: Nastavenia konvertora */
+    .section-label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .format-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+
+    .format-card {
+      position: relative;
+      padding: 12px 10px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s ease;
+      color: var(--text-main);
+    }
+
+    .format-card:hover {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .format-card.active {
+      background: linear-gradient(135deg, rgba(66, 133, 244, 0.18), rgba(168, 85, 247, 0.18));
+      border-color: #60a5fa;
+      box-shadow: 0 0 22px rgba(66, 133, 244, 0.25);
+    }
+
+    .format-ext {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      font-size: 0.98rem;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .format-desc {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .control-group {
+      margin-bottom: 20px;
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+    }
+
+    .val-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: #60a5fa;
+      font-weight: 600;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      -webkit-appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #4285f4, #d96570, #00e5ff);
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.8);
+      cursor: pointer;
+    }
+
+    .scale-pills {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .scale-btn {
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .scale-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    .bg-fill-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    .swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 2px solid rgba(255,255,255,0.2);
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+
+    .swatch.active {
+      border-color: #38bdf8;
+      transform: scale(1.1);
+    }
+
+    /* Hlavné tlačidlo konverzie */
+    .btn-convert {
+      width: 100%;
+      padding: 16px 24px;
+      border-radius: var(--radius-md);
+      border: none;
+      background: var(--rainbow-flow);
+      background-size: 200% auto;
+      animation: rainbowMove 4s linear infinite;
+      color: #05060b;
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 10px 35px rgba(155, 114, 203, 0.4);
+      transition: transform 0.2s, opacity 0.2s;
+    }
+
+    .btn-convert:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
+
+    .btn-convert:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Výsledky konverzie */
+    .results-box {
+      display: none;
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .results-box.active {
+      display: block;
+    }
+
+    .result-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      margin-bottom: 10px;
+    }
+
+    .result-info {
+      min-width: 0;
+    }
+
+    .result-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .result-stats {
+      font-size: 0.75rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: #6ee7b7;
+    }
+
+    .btn-download {
+      flex-shrink: 0;
+      padding: 8px 14px;
+      border-radius: 9px;
+      background: #10b981;
+      color: #032117;
+      font-weight: 700;
+      font-size: 0.8rem;
+      border: none;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.2s;
+    }
+
+    .btn-download:hover {
+      background: #34d399;
+    }
+
+    /* Spodné karty funkcií (ElevenLabs štýl) */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-top: 40px;
+    }
+
+    .feature-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      backdrop-filter: blur(14px);
+    }
+
+    .feature-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .feature-card h4 {
+      font-size: 1rem;
+      margin-bottom: 6px;
+    }
+
+    .feature-card p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    /* ======================================================
+       GAME PLUS 631 CORPORATION — LIVE WSS PODPORA CHAT
+       ====================================================== */
+    .chat-launcher {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 20px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: #0e1220;
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 25px rgba(66, 133, 244, 0.35);
+      transition: transform 0.2s;
+    }
+
+    .chat-launcher:hover {
+      transform: translateY(-2px) scale(1.02);
+    }
+
+    .chat-launcher::before {
+      content: "";
+      position: absolute;
+      inset: -2px;
+      border-radius: inherit;
+      background: var(--rainbow-flow);
+      background-size: 200% auto;
+      animation: rainbowMove 4s linear infinite;
+      z-index: -1;
+      opacity: 0.75;
+    }
+
+    .chat-window {
+      position: fixed;
+      bottom: 88px;
+      right: 24px;
+      width: 400px;
+      max-width: calc(100vw - 32px);
+      height: 580px;
+      max-height: calc(100vh - 115px);
+      z-index: 65;
+      border-radius: 22px;
+      background: rgba(11, 14, 24, 0.94);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .chat-window.open {
+      display: flex;
+      animation: slideChatUp 0.25s ease-out;
+    }
+
+    @keyframes slideChatUp {
+      from { opacity: 0; transform: translateY(16px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .chat-header {
+      position: relative;
+      padding: 15px 16px 12px;
+      background: linear-gradient(135deg, rgba(66, 133, 244, 0.15), rgba(155, 114, 203, 0.12), rgba(217, 101, 112, 0.1));
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .chat-header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .corp-identity {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .corp-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--gemini-gradient);
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .corp-avatar-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: #0a0d18;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+      color: #fff;
+    }
+
+    .corp-name-wrap {
+      position: relative;
+      min-width: 0;
+    }
+
+    .corp-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .corp-name {
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Facebook štýl modrá overená fajka */
+    .verified-badge-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: transform 0.15s;
+    }
+
+    .verified-badge-btn:hover {
+      transform: scale(1.15);
+    }
+
+    /* Tmavý nápis po kliknutí na overenú fajku */
+    .verified-dark-popover {
+      position: fixed;
+      z-index: 999;
+      background: #07080d;
+      color: #f8fafc;
+      border: 1px solid rgba(24, 119, 242, 0.55);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.8rem;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.85);
+      pointer-events: auto;
+      display: none;
+      max-width: 250px;
+    }
+
+    .verified-dark-popover.show {
+      display: block;
+      animation: fadeStep 0.18s ease-out;
+    }
+
+    .verified-dark-popover strong {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #60a5fa;
+      margin-bottom: 3px;
+    }
+
+    .corp-sub {
+      font-size: 0.72rem;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .chat-header-btns {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-btn-sm {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 0.8rem;
+      transition: all 0.2s;
+    }
+
+    .icon-btn-sm:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+
+    .icon-btn-sm.agent-active {
+      background: rgba(24, 119, 242, 0.28);
+      border-color: #1877F2;
+      color: #60a5fa;
+    }
+
+    /* WSS Broker bar v chate */
+    .wss-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      background: rgba(0, 0, 0, 0.38);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 0.71rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: #94a3b8;
+    }
+
+    .wss-bar button {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.68rem;
+      cursor: pointer;
+    }
+
+    .wss-bar button:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* Zoznam brokerov dropdown */
+    .broker-drawer {
+      display: none;
+      padding: 10px 14px;
+      background: #070912;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      max-height: 170px;
+      overflow-y: auto;
+      font-size: 0.72rem;
+    }
+
+    .broker-drawer.open {
+      display: block;
+    }
+
+    .broker-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .broker-state {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.68rem;
+    }
+
+    .chat-messages {
+      flex: 1;
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .msg-system {
+      text-align: center;
+      font-size: 0.73rem;
+      color: #94a3b8;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .msg-bubble {
+      max-width: 84%;
+      padding: 10px 13px;
+      border-radius: 15px;
+      font-size: 0.85rem;
+      line-height: 1.45;
+      word-wrap: break-word;
+    }
+
+    .msg-bubble.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg-bubble.bug {
+      border: 1px solid rgba(245, 158, 11, 0.6);
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(239, 68, 68, 0.22));
+    }
+
+    .msg-bubble.agent {
+      align-self: flex-start;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg-sender {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.71rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: #93c5fd;
+    }
+
+    .msg-time {
+      font-size: 0.65rem;
+      opacity: 0.65;
+      margin-top: 4px;
+      display: block;
+      text-align: right;
+    }
+
+    .chat-quick-bar {
+      padding: 8px 14px 0;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .quick-chip {
+      font-size: 0.72rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.2s;
+    }
+
+    .quick-chip:hover {
+      background: rgba(245, 158, 11, 0.24);
+    }
+
+    .chat-input-area {
+      padding: 12px 14px 14px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .chat-input {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 10px 13px;
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    .chat-input:focus {
+      border-color: #60a5fa;
+    }
+
+    .chat-send-btn {
+      padding: 10px 15px;
+      border-radius: 12px;
+      border: none;
+      background: var(--rainbow-flow);
+      background-size: 200% auto;
+      color: #05060b;
+      font-weight: 800;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+
+    .chat-send-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    @media (max-width: 960px) {
+      .studio-grid {
+        grid-template-columns: 1fr;
+      }
+      .features-grid {
+        grid-template-columns: 1fr;
+      }
+      .nav-links {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Abstraktné dúhové pozadie -->
+  <div class="ambient-canvas">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+  <div class="grid-overlay"></div>
+
+  <!-- Horná navigácia -->
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="#" class="brand">
+        <div class="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" fill="#05060b"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">PrismStudio <span class="brand-badge">Neural v4</span></span>
+          <span class="brand-sub">by Game Plus 631 Corporation</span>
+        </div>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#studio" class="nav-link active">Image Studio</a>
+        <a href="#thinkingPanel" class="nav-link">Deep Think Engine</a>
+        <a href="#features" class="nav-link">Architektúra</a>
+        <button class="nav-link" onclick="toggleChat(true)">Podpora (WSS Live)</button>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="wss-pill" onclick="toggleChat(true); toggleBrokerDrawer(true)" title="Stav pripojenia k WSS databáze">
+          <span id="navStatusDot" class="status-dot"></span>
+          <span id="navWssLabel">WSS: Pripájam...</span>
+        </button>
+        <button class="btn-support-nav" onclick="toggleChat(true)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          Podpora
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="studio">
+    <!-- Hero sekcia -->
+    <section class="hero">
+      <div class="hero-pill">
+        <svg class="gemini-sparkle" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" fill="url(#sparkGrad)"/>
+          <defs>
+            <linearGradient id="sparkGrad" x1="2" y1="2" x2="22" y2="22">
+              <stop stop-color="#4285f4"/>
+              <stop offset="0.5" stop-color="#d96570"/>
+              <stop offset="1" stop-color="#00e5ff"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <span>Gemini-Grade Prism Engine • Live Deep Thinking</span>
+      </div>
+      <h1>Konvertujte obrázky s <span class="rainbow-text">hlbokým uvažovaním</span>.</h1>
+      <p>Profesionálny webový konvertor novej generácie. Preveďte akýkoľvek obrázok do PNG, JPG, WEBP, ICO, BMP alebo AVIF so sledovaním analýzy pixelov v reálnom čase.</p>
+    </section>
+
+    <!-- Hlavný pracovný priestor -->
+    <section class="studio-grid">
+      <!-- Ľavá strana: Dropzone + Náhľad + Deep Thinking -->
+      <div class="glass-card rainbow-border">
+        <div class="panel-header">
+          <div class="panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="4"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <path d="M21 15l-5-5L5 21"/>
+            </svg>
+            Vstupné Štúdio &amp; Analýza
+          </div>
+          <span class="panel-badge" id="fileCountBadge">0 súborov</span>
+        </div>
+
+        <input type="file" id="fileInput" accept="image/*" multiple hidden />
+        <div class="dropzone" id="dropzone">
+          <div class="drop-icon">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <h3>Sem presuňte obrázky alebo kliknite pre výber</h3>
+          <p>Podporuje jeden aj viacero súborov naraz (PNG, JPG, WEBP, SVG, GIF, BMP, AVIF)</p>
+          <div class="format-chips-mini">
+            <span class="chip-mini">PNG Lossless</span>
+            <span class="chip-mini">JPG Studio</span>
+            <span class="chip-mini">WEBP NextGen</span>
+            <span class="chip-mini">ICO 256px</span>
+            <span class="chip-mini">BMP Raw</span>
+          </div>
+        </div>
+
+        <!-- Náhľad -->
+        <div class="preview-stage" id="previewStage">
+          <div class="file-strip" id="fileStrip"></div>
+          <div class="canvas-preview-box">
+            <img id="previewImg" alt="Náhľad obrázka" />
+          </div>
+          <div class="image-meta-bar">
+            <span>Rozlíšenie: <strong class="meta-strong" id="metaDims">—</strong></span>
+            <span>Pôvodná veľkosť: <strong class="meta-strong" id="metaSize">—</strong></span>
+            <span>Typ: <strong class="meta-strong" id="metaType">—</strong></span>
+          </div>
+        </div>
+
+        <!-- Deep Thinking v reálnom čase -->
+        <div class="thinking-box" id="thinkingPanel">
+          <div class="thinking-header" onclick="toggleThinkingBody()">
+            <div class="thinking-title">
+              <span class="sparkle-spinner">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" fill="url(#thinkGrad)"/>
+                  <defs>
+                    <linearGradient id="thinkGrad" x1="2" y1="2" x2="22" y2="22">
+                      <stop stop-color="#4285f4"/>
+                      <stop offset="0.5" stop-color="#a855f7"/>
+                      <stop offset="1" stop-color="#00e5ff"/>
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
+              <span id="thinkingStatusText">Deep Thinking • Pripravený na uvažovanie</span>
+            </div>
+            <span class="thinking-timer" id="thinkingTimer">0.00s</span>
+          </div>
+          <div class="thinking-body" id="thinkingBody">
+            <div class="think-step done">
+              <span class="think-bullet">✦</span>
+              <span>Systém čaká na odovzdanie obrázka. Po spustení konverzie uvidíte hĺbkovú analýzu pixelov, farebného spektra a kompresných vektorov v reálnom čase.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pravá strana: Výber formátu a výsledok -->
+      <div class="glass-card">
+        <div class="panel-header">
+          <div class="panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d96570" stroke-width="2">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+            Parametre Výstupného Enginu
+          </div>
+        </div>
+
+        <span class="section-label">Cieľový formát</span>
+        <div class="format-grid" id="formatGrid">
+          <button class="format-card active" data-format="png">
+            <span class="format-ext">PNG</span>
+            <span class="format-desc">Bezstratový + Alfa</span>
+          </button>
+          <button class="format-card" data-format="jpeg">
+            <span class="format-ext">JPG</span>
+            <span class="format-desc">Fotografie &amp; Web</span>
+          </button>
+          <button class="format-card" data-format="webp">
+            <span class="format-ext">WEBP</span>
+            <span class="format-desc">Ultra kompresia</span>
+          </button>
+          <button class="format-card" data-format="ico">
+            <span class="format-ext">ICO</span>
+            <span class="format-desc">Windows Ikona</span>
+          </button>
+          <button class="format-card" data-format="bmp">
+            <span class="format-ext">BMP</span>
+            <span class="format-desc">Čistý 24-bit Bitmap</span>
+          </button>
+          <button class="format-card" data-format="avif">
+            <span class="format-ext">AVIF</span>
+            <span class="format-desc">Moderný HDR kodek</span>
+          </button>
+        </div>
+
+        <div class="control-group" id="qualityGroup">
+          <div class="control-row">
+            <span>Kvalita kompresie</span>
+            <span class="val-pill" id="qualityVal">92%</span>
+          </div>
+          <input type="range" id="qualitySlider" min="10" max="100" value="92" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <span>Mierka rozlíšenia</span>
+            <span class="val-pill" id="scaleVal">100% (Originál)</span>
+          </div>
+          <div class="scale-pills">
+            <button class="scale-btn" data-scale="0.5">50%</button>
+            <button class="scale-btn" data-scale="0.75">75%</button>
+            <button class="scale-btn active" data-scale="1">100%</button>
+            <button class="scale-btn" data-scale="2">2x HD</button>
+          </div>
+        </div>
+
+        <div class="control-group" id="bgFillGroup" style="display: none;">
+          <div class="control-row">
+            <span>Pozadie pre priehľadnosť (JPG / BMP)</span>
+            <span class="val-pill" id="bgFillVal">#FFFFFF</span>
+          </div>
+          <div class="bg-fill-row">
+            <div class="swatch active" style="background:#ffffff;" data-color="#ffffff" title="Biela"></div>
+            <div class="swatch" style="background:#000000;" data-color="#000000" title="Čierna"></div>
+            <div class="swatch" style="background:#1e293b;" data-color="#1e293b" title="Tmavomodrá"></div>
+            <div class="swatch" style="background:#8b5cf6;" data-color="#8b5cf6" title="Fialová"></div>
+          </div>
+        </div>
+
+        <button class="btn-convert" id="convertBtn" disabled>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z"/>
+          </svg>
+          Spustiť Deep Konverziu
+        </button>
+
+        <div class="results-box" id="resultsBox">
+          <span class="section-label">Hotové súbory na stiahnutie</span>
+          <div id="resultsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Informačné karty -->
+    <section class="features-grid" id="features">
+      <div class="feature-card">
+        <div class="feature-icon" style="color:#60a5fa;">✦</div>
+        <h4>Gemini Prism Estetika</h4>
+        <p>Abstraktné dúhové prechody, sklenené vrstvy a rozhranie navrhnuté po vzore najpopulárnejších AI štúdií ako ElevenLabs a Google Gemini.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="color:#a855f7;">⚡</div>
+        <h4>Deep Pixel Uvažovanie</h4>
+        <p>Každý obrázok prechádza kontrolou alfa kanála, výpočtom luminancie a optimalizáciou matice s živým výpisom uvažovania.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="color:#10b981;">🌐</div>
+        <h4>Decentralizovaná WSS Podpora</h4>
+        <p>Chat podpory beží bez lokálnej databázy priamo cez 9 záložných WSS MQTT brokerov s automatickým prepínaním pri výpadku.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Plávajúce tlačidlo chatu -->
+  <button class="chat-launcher" id="chatLauncher" onclick="toggleChat()">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+    </svg>
+    <span>Podpora • Game Plus 631</span>
+  </button>
+
+  <!-- Okno chatu podpory -->
+  <aside class="chat-window" id="chatWindow">
+    <div class="chat-header">
+      <div class="chat-header-top">
+        <div class="corp-identity">
+          <div class="corp-avatar">
+            <div class="corp-avatar-inner">GP</div>
+          </div>
+          <div class="corp-name-wrap">
+            <div class="corp-name-row">
+              <span class="corp-name">Game Plus 631 Corporation</span>
+              <!-- Facebook modrá overená fajka -->
+              <button class="verified-badge-btn" onclick="showVerifiedPopover(event)" title="Overený účet" aria-label="Overený účet">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="10.5" fill="#1877F2"/>
+                  <path d="M7.5 12.3L10.4 15.2L16.8 8.8" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+            <div class="corp-sub">
+              <span>🇬🇧 Reálna ľudská podpora (v angličtine)</span>
+            </div>
+          </div>
+        </div>
+        <div class="chat-header-btns">
+          <button class="icon-btn-sm" id="agentModeBtn" onclick="toggleAgentMode()" title="Režim operátora podpory (kód 631)">🔑</button>
+          <button class="icon-btn-sm" onclick="toggleChat(false)" title="Zavrieť chat">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Aktívny WSS broker -->
+    <div class="wss-bar">
+      <span id="chatWssStatus">WSS: Hľadám online databázu...</span>
+      <div>
+        <button onclick="toggleBrokerDrawer()">Brokery (9)</button>
+        <button onclick="forceNextBroker()">Prepnúť</button>
+      </div>
+    </div>
+
+    <!-- Zoznam 9 WSS brokerov -->
+    <div class="broker-drawer" id="brokerDrawer"></div>
+
+    <!-- Správy (čisto cez WSS, bez localStorage) -->
+    <div class="chat-messages" id="chatMessages">
+      <div class="msg-system">
+        Vitajte na živej podpore <strong>Game Plus 631 Corporation</strong>.<br/>
+        Komunikácia prebieha priamo cez šifrovanú WSS sieť. Ak niečo nefunguje, napíšte nám alebo použite tlačidlo nahlásenia chyby. Podpora odpovedá po anglicky (English).
+      </div>
+    </div>
+
+    <!-- Rýchle nahlásenie chyby -->
+    <div class="chat-quick-bar">
+      <button class="quick-chip" onclick="sendBugReport()">
+        <span>⚠️</span> Nahlásiť, že niečo nefunguje
+      </button>
+    </div>
+
+    <!-- Vstup -->
+    <div class="chat-input-area">
+      <input type="text" class="chat-input" id="chatInput" placeholder="Napíšte správu podpore..." onkeydown="if(event.key==='Enter') sendChatMessage()" />
+      <button class="chat-send-btn" id="chatSendBtn" onclick="sendChatMessage()">Odoslať</button>
+    </div>
+  </aside>
+
+  <!-- Tmavý nápis po kliknutí na modrú overenú fajku -->
+  <div class="verified-dark-popover" id="verifiedPopover">
+    <strong>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="10.5" fill="#1877F2"/>
+        <path d="M7.5 12.3L10.4 15.2L16.8 8.8" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Tento účet je overený
+    </strong>
+    <span>Oficiálna overená spoločnosť Game Plus 631 Corporation.</span>
+  </div>
+
+  <script>
+    /* ============================================================
+       1. KONVERTOR OBRÁZKOV + DEEP THINKING ENGINE
+       ============================================================ */
+    const state = {
+      files: [],
+      activeIndex: 0,
+      targetFormat: 'png',
+      quality: 0.92,
+      scale: 1,
+      bgFill: '#ffffff',
+      converting: false
+    };
+
+    const fileInput = document.getElementById('fileInput');
+    const dropzone = document.getElementById('dropzone');
+    const previewStage = document.getElementById('previewStage');
+    const fileStrip = document.getElementById('fileStrip');
+    const previewImg = document.getElementById('previewImg');
+    const convertBtn = document.getElementById('convertBtn');
+    const resultsBox = document.getElementById('resultsBox');
+    const resultsList = document.getElementById('resultsList');
+    const thinkingPanel = document.getElementById('thinkingPanel');
+    const thinkingBody = document.getElementById('thinkingBody');
+    const thinkingStatusText = document.getElementById('thinkingStatusText');
+    const thinkingTimer = document.getElementById('thinkingTimer');
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      handleFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+    function handleFiles(fileList) {
+      const valid = Array.from(fileList).filter(f => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg|ico|avif)$/i.test(f.name));
+      if (!valid.length) return;
+
+      state.files = valid.map(file => ({
+        file,
+        url: URL.createObjectURL(file),
+        width: 0,
+        height: 0
+      }));
+      state.activeIndex = 0;
+
+      document.getElementById('fileCountBadge').textContent = `${state.files.length} ${state.files.length === 1 ? 'súbor' : (state.files.length < 5 ? 'súbory' : 'súborov')}`;
+      previewStage.classList.add('active');
+      convertBtn.disabled = false;
+      resultsBox.classList.remove('active');
+      resultsList.innerHTML = '';
+
+      renderThumbs();
+      selectPreview(0);
+    }
+
+    function renderThumbs() {
+      fileStrip.innerHTML = '';
+      state.files.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = `file-thumb ${idx === state.activeIndex ? 'active' : ''}`;
+        div.onclick = () => selectPreview(idx);
+        const img = document.createElement('img');
+        img.src = item.url;
+        div.appendChild(img);
+        fileStrip.appendChild(div);
+      });
+    }
+
+    function selectPreview(idx) {
+      state.activeIndex = idx;
+      renderThumbs();
+      const item = state.files[idx];
+      previewImg.src = item.url;
+      previewImg.onload = () => {
+        item.width = previewImg.naturalWidth;
+        item.height = previewImg.naturalHeight;
+        document.getElementById('metaDims').textContent = `${item.width} × ${item.height} px`;
+        document.getElementById('metaSize').textContent = formatBytes(item.file.size);
+        document.getElementById('metaType').textContent = (item.file.type || 'image').replace('image/', '').toUpperCase();
+      };
+    }
+
+    // Výber formátu
+    document.querySelectorAll('.format-card').forEach(card => {
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.format-card').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        state.targetFormat = card.dataset.format;
+
+        const needsQuality = ['jpeg', 'webp', 'avif'].includes(state.targetFormat);
+        document.getElementById('qualityGroup').style.display = needsQuality ? 'block' : 'none';
+
+        const needsBg = ['jpeg', 'bmp'].includes(state.targetFormat);
+        document.getElementById('bgFillGroup').style.display = needsBg ? 'block' : 'none';
+      });
+    });
+
+    // Kvalita
+    const qualitySlider = document.getElementById('qualitySlider');
+    qualitySlider.addEventListener('input', () => {
+      state.quality = qualitySlider.value / 100;
+      document.getElementById('qualityVal').textContent = `${qualitySlider.value}%`;
+    });
+
+    // Mierka
+    document.querySelectorAll('.scale-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.scale-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.scale = parseFloat(btn.dataset.scale);
+        document.getElementById('scaleVal').textContent = state.scale === 1 ? '100% (Originál)' : `${state.scale * 100}%`;
+      });
+    });
+
+    // Pozadie pre JPG/BMP
+    document.querySelectorAll('.swatch').forEach(sw => {
+      sw.addEventListener('click', () => {
+        document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+        sw.classList.add('active');
+        state.bgFill = sw.dataset.color;
+        document.getElementById('bgFillVal').textContent = state.bgFill.toUpperCase();
+      });
+    });
+
+    function toggleThinkingBody() {
+      thinkingBody.style.display = thinkingBody.style.display === 'none' ? 'flex' : 'none';
+    }
+
+    function addThought(text, isDone = false) {
+      const step = document.createElement('div');
+      step.className = `think-step ${isDone ? 'done' : ''}`;
+      step.innerHTML = `<span class="think-bullet">${isDone ? '✓' : '▸'}</span><span>${text}</span>`;
+      thinkingBody.appendChild(step);
+      thinkingBody.scrollTop = thinkingBody.scrollHeight;
+    }
+
+    function sleep(ms) {
+      return new Promise(r => setTimeout(r, ms));
+    }
+
+    // Spustenie konverzie s Deep Thinking
+    convertBtn.addEventListener('click', async () => {
+      if (!state.files.length || state.converting) return;
+      state.converting = true;
+      convertBtn.disabled = true;
+      resultsList.innerHTML = '';
+      resultsBox.classList.remove('active');
+
+      thinkingBody.style.display = 'flex';
+      thinkingBody.innerHTML = '';
+      thinkingPanel.classList.add('is-thinking');
+      thinkingStatusText.textContent = 'Deep Thinking • Prebieha hĺbková analýza v reálnom čase...';
+
+      const startTime = performance.now();
+      const timerInterval = setInterval(() => {
+        thinkingTimer.textContent = `${((performance.now() - startTime) / 1000).toFixed(2)}s`;
+      }, 50);
+
+      try {
+        for (let i = 0; i < state.files.length; i++) {
+          const item = state.files[i];
+          addThought(`[Súbor ${i + 1}/${state.files.length}] Načítavam binárny prúd: "${item.file.name}" (${formatBytes(item.file.size)})...`);
+          await sleep(240);
+
+          const img = await loadImage(item.url);
+          const targetW = Math.max(1, Math.round(img.naturalWidth * state.scale));
+          const targetH = Math.max(1, Math.round(img.naturalHeight * state.scale));
+
+          addThought(`Dekódujem rastrovú maticu ${img.naturalWidth}×${img.naturalHeight} → cieľové rozlíšenie ${targetW}×${targetH} px...`);
+          await sleep(260);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+
+          if (['jpeg', 'bmp'].includes(state.targetFormat)) {
+            ctx.fillStyle = state.bgFill;
+            ctx.fillRect(0, 0, targetW, targetH);
+          }
+
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+
+          // Reálna analýza pixelov na plátne
+          const sampleW = Math.min(targetW, 128);
+          const sampleH = Math.min(targetH, 128);
+          const pixelData = ctx.getImageData(0, 0, sampleW, sampleH).data;
+          let transparentCount = 0;
+          let lumSum = 0;
+          for (let p = 0; p < pixelData.length; p += 4) {
+            if (pixelData[p + 3] < 250) transparentCount++;
+            lumSum += (0.299 * pixelData[p] + 0.587 * pixelData[p + 1] + 0.114 * pixelData[p + 2]);
+          }
+          const avgLum = Math.round(lumSum / (pixelData.length / 4));
+          const hasAlpha = transparentCount > 0;
+
+          addThought(`Detekcia kanálov: priemerný jas=${avgLum}/255, alfa priehľadnosť=${hasAlpha ? 'ÁNO (zachovávam)' : 'NIE (plný raster)'}...`);
+          await sleep(280);
+
+          addThought(`Aplikujem ${state.targetFormat.toUpperCase()} enkóder (${['jpeg','webp','avif'].includes(state.targetFormat) ? 'kvalita ' + Math.round(state.quality*100) + '%' : 'bezstratová matica'})...`);
+          await sleep(250);
+
+          const { blob, ext, note } = await encodeCanvas(canvas, state.targetFormat, state.quality);
+          const outName = item.file.name.replace(/\.[^/.]+$/, '') + `.${ext}`;
+          const outUrl = URL.createObjectURL(blob);
+
+          const diffPct = Math.round(((blob.size - item.file.size) / item.file.size) * 100);
+          const diffStr = diffPct <= 0 ? `${diffPct}% menší` : `+${diffPct}%`;
+
+          addThought(`Hotovo: "${outName}" vygenerovaný (${formatBytes(blob.size)}, ${diffStr})${note ? ' — ' + note : ''}.`, true);
+
+          const resEl = document.createElement('div');
+          resEl.className = 'result-item';
+          resEl.innerHTML = `
+            <div class="result-info">
+              <div class="result-name">${escapeHtml(outName)}</div>
+              <div class="result-stats">${targetW}×${targetH} • ${formatBytes(blob.size)} (${diffStr})</div>
+            </div>
+            <a class="btn-download" href="${outUrl}" download="${escapeHtml(outName)}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              Stiahnuť
+            </a>
+          `;
+          resultsList.appendChild(resEl);
+        }
+
+        resultsBox.classList.add('active');
+        thinkingStatusText.textContent = 'Deep Thinking • Analýza a konverzia dokončená';
+      } catch (err) {
+        addThought(`Chyba pri spracovaní: ${err.message}`);
+      } finally {
+        clearInterval(timerInterval);
+        thinkingPanel.classList.remove('is-thinking');
+        state.converting = false;
+        convertBtn.disabled = false;
+      }
+    });
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Nepodarilo sa načítať obrázok.'));
+        img.src = src;
+      });
+    }
+
+    async function encodeCanvas(canvas, format, quality) {
+      if (format === 'bmp') {
+        return { blob: canvasToBMP(canvas), ext: 'bmp', note: '' };
+      }
+      if (format === 'ico') {
+        const blob = await canvasToICO(canvas);
+        return { blob, ext: 'ico', note: '256px PNG-ICO kontajner' };
+      }
+      const mimeMap = {
+        png: 'image/png',
+        jpeg: 'image/jpeg',
+        webp: 'image/webp',
+        avif: 'image/avif'
+      };
+      const mime = mimeMap[format] || 'image/png';
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, mime, quality));
+
+      if (!blob || (format === 'avif' && blob.type !== 'image/avif')) {
+        // Fallback ak prehliadač nepodporuje AVIF enkódovanie
+        const fallbackBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', quality));
+        return { blob: fallbackBlob, ext: 'webp', note: 'Prehliadač nepodporuje AVIF zápis, použitý WEBP' };
+      }
+      return { blob, ext: format === 'jpeg' ? 'jpg' : format, note: '' };
+    }
+
+    // Skutočný 24-bit BMP enkóder
+    function canvasToBMP(canvas) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const data = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+      const rowSize = Math.floor((24 * w + 31) / 32) * 4;
+      const pixelArraySize = rowSize * h;
+      const fileSize = 54 + pixelArraySize;
+      const buffer = new ArrayBuffer(fileSize);
+      const view = new DataView(buffer);
+
+      view.setUint16(0, 0x424D, false); // BM
+      view.setUint32(2, fileSize, true);
+      view.setUint32(10, 54, true);
+      view.setUint32(14, 40, true);
+      view.setInt32(18, w, true);
+      view.setInt32(22, h, true);
+      view.setUint16(26, 1, true);
+      view.setUint16(28, 24, true);
+      view.setUint32(34, pixelArraySize, true);
+
+      let offset = 54;
+      for (let y = h - 1; y >= 0; y--) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          view.setUint8(offset++, data[i + 2]);
+          view.setUint8(offset++, data[i + 1]);
+          view.setUint8(offset++, data[i]);
+        }
+        const pad = rowSize - w * 3;
+        for (let p = 0; p < pad; p++) view.setUint8(offset++, 0);
+      }
+      return new Blob([buffer], { type: 'image/bmp' });
+    }
+
+    // Skutočný ICO enkóder (max 256x256)
+    async function canvasToICO(sourceCanvas) {
+      const size = 256;
+      const icoCanvas = document.createElement('canvas');
+      const ratio = Math.min(size / sourceCanvas.width, size / sourceCanvas.height);
+      const w = Math.max(1, Math.round(sourceCanvas.width * ratio));
+      const h = Math.max(1, Math.round(sourceCanvas.height * ratio));
+      icoCanvas.width = w;
+      icoCanvas.height = h;
+      icoCanvas.getContext('2d').drawImage(sourceCanvas, 0, 0, w, h);
+
+      const pngBlob = await new Promise(r => icoCanvas.toBlob(r, 'image/png'));
+      const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+
+      const header = new ArrayBuffer(22);
+      const view = new DataView(header);
+      view.setUint16(0, 0, true);
+      view.setUint16(2, 1, true); // typ ICO
+      view.setUint16(4, 1, true); // 1 obrázok
+      view.setUint8(6, w >= 256 ? 0 : w);
+      view.setUint8(7, h >= 256 ? 0 : h);
+      view.setUint8(8, 0);
+      view.setUint8(9, 0);
+      view.setUint16(10, 1, true);
+      view.setUint16(12, 32, true);
+      view.setUint32(14, pngBytes.length, true);
+      view.setUint32(18, 22, true);
+
+      return new Blob([header, pngBytes], { type: 'image/x-icon' });
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / 1048576).toFixed(2)} MB`;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    /* ============================================================
+       2. LIVE PODPORA CHAT CEZ WSS MQTT (BEZ LOKÁLNEJ DATABÁZY)
+       ============================================================ */
+    const WSS_BROKERS = [
+      { name: 'ConnectMQ',        url: 'wss://broker.connectmq.com:8084/mqtt',   status: 'Čaká' },
+      { name: 'EMQX',             url: 'wss://broker.emqx.io:8084/mqtt',        status: 'Čaká' },
+      { name: 'HiveMQ',           url: 'wss://broker.hivemq.com:8884/mqtt',     status: 'Čaká' },
+      { name: 'Mosquitto',        url: 'wss://test.mosquitto.org:8081',         status: 'Čaká' },
+      { name: 'Eclipse Projects', url: 'wss://mqtt.eclipseprojects.io:443/mqtt',status: 'Čaká' },
+      { name: 'FreeMQTT',         url: 'wss://broker.freemqtt.com:8084/mqtt',   status: 'Čaká' },
+      { name: 'aMQTT',            url: 'wss://test.amqtt.io:8443',              status: 'Čaká' },
+      { name: 'RunMQTT',          url: 'wss://public.runmqtt.com/mqtt',         status: 'Čaká' },
+      { name: 'MQTTServer.eu',    url: 'wss://public.mqttserver.eu:8081',       status: 'Čaká' }
+    ];
+
+    const SUPPORT_TOPIC = 'gameplus631/prismstudio/support/live_v1';
+    const sessionUserId = 'Host-' + Math.floor(1000 + Math.random() * 9000);
+    let isAgentMode = false;
+    let currentBrokerIdx = 0;
+    let mqttClient = null;
+    let connectTimeoutId = null;
+    const seenMessageIds = new Set();
+
+    const chatWindow = document.getElementById('chatWindow');
+    const chatMessages = document.getElementById('chatMessages');
+    const chatInput = document.getElementById('chatInput');
+    const brokerDrawer = document.getElementById('brokerDrawer');
+    const navStatusDot = document.getElementById('navStatusDot');
+    const navWssLabel = document.getElementById('navWssLabel');
+    const chatWssStatus = document.getElementById('chatWssStatus');
+
+    function toggleChat(forceState) {
+      if (typeof forceState === 'boolean') {
+        chatWindow.classList.toggle('open', forceState);
+      } else {
+        chatWindow.classList.toggle('open');
+      }
+    }
+
+    function toggleBrokerDrawer(forceState) {
+      if (typeof forceState === 'boolean') {
+        brokerDrawer.classList.toggle('open', forceState);
+      } else {
+        brokerDrawer.classList.toggle('open');
+      }
+      renderBrokerDrawer();
+    }
+
+    function renderBrokerDrawer() {
+      brokerDrawer.innerHTML = WSS_BROKERS.map((b, i) => `
+        <div class="broker-row">
+          <span>${i === currentBrokerIdx ? '▶ ' : ''}${b.name}</span>
+          <span class="broker-state" style="color:${b.status === 'ONLINE' ? '#10b981' : (b.status === 'Offline' ? '#ef4444' : '#f59e0b')}">${b.status}</span>
+        </div>
+      `).join('');
+    }
+
+    function connectToBroker(index) {
+      if (connectTimeoutId) clearTimeout(connectTimeoutId);
+      if (mqttClient) {
+        try { mqttClient.end(true); } catch (e) {}
+        mqttClient = null;
+      }
+
+      if (typeof mqtt === 'undefined') {
+        updateConnectionUI('offline', 'Chýba MQTT knižnica');
+        return;
+      }
+
+      currentBrokerIdx = index % WSS_BROKERS.length;
+      const broker = WSS_BROKERS[currentBrokerIdx];
+      broker.status = 'Pripájam...';
+      renderBrokerDrawer();
+      updateConnectionUI('connecting', `Skúšam ${broker.name}...`);
+
+      const clientId = `gp631_${Math.random().toString(16).slice(2, 10)}`;
+
+      try {
+        mqttClient = mqtt.connect(broker.url, {
+          clientId,
+          clean: true,
+          connectTimeout: 4500,
+          reconnectPeriod: 0 // vlastný failover medzi 9 brokermi
+        });
+      } catch (e) {
+        handleBrokerFailure(broker, 'Neplatná WSS adresa');
+        return;
+      }
+
+      let connected = false;
+
+      connectTimeoutId = setTimeout(() => {
+        if (!connected) {
+          handleBrokerFailure(broker, 'Timeout');
+        }
+      }, 4800);
+
+      mqttClient.on('connect', () => {
+        connected = true;
+        clearTimeout(connectTimeoutId);
+        broker.status = 'ONLINE';
+        renderBrokerDrawer();
+        updateConnectionUI('online', `${broker.name} (WSS Live)`);
+
+        mqttClient.subscribe(SUPPORT_TOPIC, { qos: 0 });
+      });
+
+      mqttClient.on('message', (topic, payload) => {
+        if (topic !== SUPPORT_TOPIC) return;
+        try {
+          const data = JSON.parse(payload.toString());
+          if (!data || !data.id || seenMessageIds.has(data.id)) return;
+          seenMessageIds.add(data.id);
+          appendChatMessage(data);
+        } catch (err) {}
+      });
+
+      mqttClient.on('error', () => {
+        if (!connected) {
+          handleBrokerFailure(broker, 'Offline');
+        }
+      });
+
+      mqttClient.on('close', () => {
+        if (connected) {
+          // Ak aktívne spojenie spadlo, prepni automaticky na ďalší broker
+          broker.status = 'Offline';
+          connected = false;
+          connectToBroker(currentBrokerIdx + 1);
+        }
+      });
+    }
+
+    function handleBrokerFailure(broker, reason) {
+      clearTimeout(connectTimeoutId);
+      broker.status = 'Offline';
+      renderBrokerDrawer();
+      updateConnectionUI('offline', `${broker.name} offline, prepínam...`);
+      setTimeout(() => {
+        connectToBroker(currentBrokerIdx + 1);
+      }, 600);
+    }
+
+    function forceNextBroker() {
+      WSS_BROKERS[currentBrokerIdx].status = 'Prepnutý';
+      connectToBroker(currentBrokerIdx + 1);
+    }
+
+    function updateConnectionUI(stateType, text) {
+      navStatusDot.className = `status-dot ${stateType === 'online' ? 'online' : (stateType === 'offline' ? 'offline' : '')}`;
+      navWssLabel.textContent = stateType === 'online' ? `WSS: ${WSS_BROKERS[currentBrokerIdx].name}` : `WSS: ${text}`;
+      chatWssStatus.textContent = `WSS: ${text}`;
+    }
+
+    function sendChatMessage(customText = null, msgType = 'chat') {
+      const text = (customText !== null ? customText : chatInput.value).trim();
+      if (!text) return;
+
+      if (!mqttClient || !mqttClient.connected) {
+        appendSystemNote('Momentálne sa pripája k WSS databáze, skúste to o chvíľu...');
+        return;
+      }
+
+      const payload = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        senderId: sessionUserId,
+        senderName: isAgentMode ? 'Game Plus 631 Corporation' : sessionUserId,
+        role: isAgentMode ? 'agent' : 'user',
+        type: msgType,
+        text: text,
+        timestamp: Date.now()
+      };
+
+      seenMessageIds.add(payload.id);
+      appendChatMessage(payload);
+      mqttClient.publish(SUPPORT_TOPIC, JSON.stringify(payload));
+
+      if (customText === null) chatInput.value = '';
+    }
+
+    function sendBugReport() {
+      const activeFile = state.files[state.activeIndex];
+      const diag = `⚠️ BUG REPORT: Niečo nefunguje (Formát: ${state.targetFormat.toUpperCase()}, Súbor: ${activeFile ? activeFile.file.name : 'žiadny'}). Prosím o pomoc: `;
+      chatInput.value = diag;
+      chatInput.focus();
+    }
+
+    function appendSystemNote(text) {
+      const div = document.createElement('div');
+      div.className = 'msg-system';
+      div.textContent = text;
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function appendChatMessage(msg) {
+      const bubble = document.createElement('div');
+      const isAgent = msg.role === 'agent';
+      bubble.className = `msg-bubble ${isAgent ? 'agent' : 'user'} ${msg.type === 'bug' ? 'bug' : ''}`;
+
+      const timeStr = new Date(msg.timestamp || Date.now()).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' });
+
+      if (isAgent) {
+        bubble.innerHTML = `
+          <div class="msg-sender">
+            <span>Game Plus 631 Corporation</span>
+            <button class="verified-badge-btn" onclick="showVerifiedPopover(event)" title="Overený účet">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10.5" fill="#1877F2"/>
+                <path d="M7.5 12.3L10.4 15.2L16.8 8.8" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+          <div>${escapeHtml(msg.text)}</div>
+          <span class="msg-time">${timeStr}</span>
+        `;
+      } else {
+        const senderLabel = msg.senderId === sessionUserId ? 'Vy' : escapeHtml(msg.senderName || 'Používateľ');
+        bubble.innerHTML = `
+          <div style="font-size:0.68rem; opacity:0.8; margin-bottom:2px; font-weight:600;">${senderLabel}</div>
+          <div>${escapeHtml(msg.text)}</div>
+          <span class="msg-time">${timeStr}</span>
+        `;
+      }
+
+      chatMessages.appendChild(bubble);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // Režim operátora (aby ste mohli ľuďom odpovedať po anglicky ako Game Plus 631 Corporation)
+    function toggleAgentMode() {
+      if (isAgentMode) {
+        isAgentMode = false;
+        document.getElementById('agentModeBtn').classList.remove('agent-active');
+        appendSystemNote('Prepli ste sa späť do režimu bežného návštevníka.');
+        return;
+      }
+      const pin = prompt('Zadajte kód operátora pre Game Plus 631 Corporation (predvolený kód: 631):');
+      if (pin === '631') {
+        isAgentMode = true;
+        document.getElementById('agentModeBtn').classList.add('agent-active');
+        appendSystemNote('Aktívny režim podpory: Píšete ako overený účet Game Plus 631 Corporation (odpovedajte v angličtine).');
+      }
+    }
+
+    // Tmavý nápis po kliknutí na modrú overenú fajku
+    const verifiedPopover = document.getElementById('verifiedPopover');
+    function showVerifiedPopover(e) {
+      e.stopPropagation();
+      const rect = e.currentTarget.getBoundingClientRect();
+      verifiedPopover.classList.add('show');
+
+      const popWidth = 240;
+      let left = rect.left - popWidth / 2 + 8;
+      if (left < 10) left = 10;
+      if (left + popWidth > window.innerWidth - 10) left = window.innerWidth - popWidth - 10;
+
+      verifiedPopover.style.left = `${left}px`;
+      verifiedPopover.style.top = `${rect.bottom + 8}px`;
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!verifiedPopover.contains(e.target)) {
+        verifiedPopover.classList.remove('show');
+      }
+    });
+
+    // Spustenie pripojenia k prvému WSS brokerovi pri načítaní stránky
+    connectToBroker(0);
+  </script>
+</body>
+</html>
